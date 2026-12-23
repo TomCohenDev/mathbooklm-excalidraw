@@ -10,6 +10,7 @@ type StaticCanvasProps = {
     allElementsMap: NonDeletedSceneElementsMap;
     visibleElements: readonly NonDeletedExcalidrawElement[];
     sceneNonce: number | undefined;
+    inkEpoch: number;
     selectionNonce: number | undefined;
     scale: number;
     appState: StaticCanvasAppState;

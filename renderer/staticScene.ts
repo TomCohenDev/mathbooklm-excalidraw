@@ -29,6 +29,7 @@ import {
   ELEMENT_LINK_IMG,
   getLinkHandleFromCoords,
 } from "../components/hyperlink/helpers";
+import { elementsToAdd } from "./inkLayer";
 import { bootstrapCanvas, getNormalizedCanvasDimensions } from "./helpers";
 import { throttleRAF } from "../utils";
 import { getBoundTextElement } from "../element/textElement";
@@ -427,10 +428,11 @@ const _renderStaticScene = ({
   rc,
   elementsMap,
   allElementsMap,
-  visibleElements,
+  visibleElements: allVisibleElements,
   scale,
   appState,
   renderConfig,
+  page,
 }: StaticSceneRenderConfig) => {
   if (canvas === null) {
     return;
@@ -438,26 +440,39 @@ const _renderStaticScene = ({
 
   const { renderGrid = true, isExporting } = renderConfig;
 
+  const added = page
+    ? elementsToAdd(canvas, page, allVisibleElements, elementsMap)
+    : null;
+  if (added && !added.length) {
+    return;
+  }
+  const visibleElements = added ?? allVisibleElements;
+
   const [normalizedWidth, normalizedHeight] = getNormalizedCanvasDimensions(
     canvas,
     scale,
   );
 
-  const context = bootstrapCanvas({
-    canvas,
-    scale,
-    normalizedWidth,
-    normalizedHeight,
-    theme: appState.theme,
-    isExporting,
-    viewBackgroundColor: appState.viewBackgroundColor,
-  });
+  const context = added
+    ? canvas.getContext("2d")!
+    : bootstrapCanvas({
+        canvas,
+        scale,
+        normalizedWidth,
+        normalizedHeight,
+        theme: appState.theme,
+        isExporting,
+        viewBackgroundColor: appState.viewBackgroundColor,
+      });
+  if (added) {
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+  }
 
   // Apply zoom
   context.scale(appState.zoom.value, appState.zoom.value);
 
   // Grid
-  if (renderGrid) {
+  if (renderGrid && !added) {
     strokeGridByType(appState.gridType ?? "square", {
       context,
       gridSize: appState.gridSize,

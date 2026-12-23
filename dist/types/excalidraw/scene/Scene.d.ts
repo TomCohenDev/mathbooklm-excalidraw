@@ -63,6 +63,12 @@ declare class Scene {
      */
     mapElements(iteratee: (element: ExcalidrawElement) => ExcalidrawElement): boolean;
     replaceAllElements(nextElements: ElementsMapOrArray): void;
+    private inkEpoch;
+    private isInk;
+    /** MathbookLM: changes with every update, except for a stroke that was started or finished. */
+    getInkEpoch(): number;
+    /** `fn` does nothing to the scene but start or finish a stroke on top. */
+    ink(fn: () => void): void;
     triggerUpdate(): void;
     onUpdate(cb: SceneStateCallback): SceneStateCallbackRemover;
     destroy(): void;

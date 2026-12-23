@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import type { RoughCanvas } from "roughjs/bin/canvas";
+import { forgetPage } from "../../renderer/inkLayer";
 import { renderStaticScene } from "../../renderer/staticScene";
 import { isShallowEqual } from "../../utils";
 import type { AppState, StaticCanvasAppState } from "../../types";
@@ -20,6 +21,7 @@ type StaticCanvasProps = {
   allElementsMap: NonDeletedSceneElementsMap;
   visibleElements: readonly NonDeletedExcalidrawElement[];
   sceneNonce: number | undefined;
+  inkEpoch: number;
   selectionNonce: number | undefined;
   scale: number;
   appState: StaticCanvasAppState;
@@ -54,15 +56,18 @@ const StaticCanvas = (props: StaticCanvasProps) => {
       canvas.style.height = heightString;
     }
 
-    const scaledWidth = props.appState.width * props.scale;
-    const scaledHeight = props.appState.height * props.scale;
+    // whole numbers, as the canvas keeps them: 700 * 2.625 is never equal
+    const scaledWidth = Math.floor(props.appState.width * props.scale);
+    const scaledHeight = Math.floor(props.appState.height * props.scale);
     // setting width/height resets the canvas even if dimensions not changed,
     // which would cause flicker when we skip frame (due to throttling)
     if (canvas.width !== scaledWidth) {
       canvas.width = scaledWidth;
+      forgetPage(canvas);
     }
     if (canvas.height !== scaledHeight) {
       canvas.height = scaledHeight;
+      forgetPage(canvas);
     }
 
     renderStaticScene(
@@ -75,6 +80,12 @@ const StaticCanvas = (props: StaticCanvasProps) => {
         visibleElements: props.visibleElements,
         appState: props.appState,
         renderConfig: props.renderConfig,
+        page: {
+          epoch: props.inkEpoch,
+          scale: props.scale,
+          appState: getRelevantAppStateProps(props.appState as AppState),
+          renderConfig: props.renderConfig,
+        },
       },
       isRenderThrottlingEnabled(),
     );

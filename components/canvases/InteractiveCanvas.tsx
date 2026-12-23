@@ -24,6 +24,7 @@ type InteractiveCanvasProps = {
   selectedElements: readonly NonDeletedExcalidrawElement[];
   allElementsMap: NonDeletedSceneElementsMap;
   sceneNonce: number | undefined;
+  inkEpoch: number;
   selectionNonce: number | undefined;
   scale: number;
   appState: InteractiveCanvasAppState;
@@ -127,7 +128,7 @@ const InteractiveCanvas = (props: InteractiveCanvasProps) => {
         visibleElements: props.visibleElements,
         selectedElements: props.selectedElements,
         allElementsMap: props.allElementsMap,
-        scale: window.devicePixelRatio,
+        scale: props.scale,
         appState: props.appState,
         renderConfig: {
           remotePointerViewportCoords,
@@ -139,6 +140,12 @@ const InteractiveCanvas = (props: InteractiveCanvasProps) => {
           renderScrollbars: false,
         },
         device: props.device,
+        page: {
+          epoch: props.inkEpoch,
+          scale: props.scale,
+          appState: getRelevantAppStateProps(props.appState as AppState),
+          renderConfig: {},
+        },
         callback: props.renderInteractiveSceneCallback,
       },
       isRenderThrottlingEnabled(),
