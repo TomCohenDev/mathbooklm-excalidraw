@@ -11703,7 +11703,7 @@ var fixBindingsAfterDeletion = (sceneElements, deletedElements) => {
     BindableElement.unbindAffected(elements, element, mutateElement);
   }
 };
-var newBoundElements = (boundElements, idsToRemove, elementsToAdd = []) => {
+var newBoundElements = (boundElements, idsToRemove, elementsToAdd2 = []) => {
   if (!boundElements) {
     return null;
   }
@@ -11711,7 +11711,7 @@ var newBoundElements = (boundElements, idsToRemove, elementsToAdd = []) => {
     (boundElement) => !idsToRemove.has(boundElement.id)
   );
   nextBoundElements.push(
-    ...elementsToAdd.map(
+    ...elementsToAdd2.map(
       (x) => ({ id: x.id, type: x.type })
     )
   );
@@ -18271,6 +18271,191 @@ var isPointHittingLink = (element, elementsMap, appState, [x, y], isMobile) => {
   );
 };
 
+// renderer/inkLayer.ts
+var AREA_SIZE = 320;
+var AREA_GROWTH = 160;
+var whole = (value, scale) => Math.round(value * scale) / scale;
+var inkAreaFor = ([x1, y1, x2, y2], last, page, scale) => {
+  const left = Math.max(0, Math.min(x1, page.width));
+  const top = Math.max(0, Math.min(y1, page.height));
+  const right = Math.max(left, Math.min(x2, page.width));
+  const bottom = Math.max(top, Math.min(y2, page.height));
+  if (last && left >= last.x && top >= last.y && right <= last.x + last.width && bottom <= last.y + last.height) {
+    return last;
+  }
+  const along = (from, to, limit) => {
+    const size = Math.min(
+      limit,
+      last ? Math.ceil((to - from) / AREA_GROWTH + 2) * AREA_GROWTH : Math.max(AREA_SIZE, to - from)
+    );
+    const start2 = Math.max(0, Math.min((from + to - size) / 2, limit - size));
+    return [whole(start2, scale), Math.ceil(size * scale) / scale];
+  };
+  const [x, width] = along(left, right, page.width);
+  const [y, height] = along(top, bottom, page.height);
+  return { x, y, width, height };
+};
+var renderInk = (canvas, rc, element, last, elementsMap, scale, appState, renderConfig) => {
+  const zoom = appState.zoom.value;
+  const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
+  const pad = element.strokeWidth * 6 * zoom + 2;
+  const area = inkAreaFor(
+    [
+      (x1 + appState.scrollX) * zoom - pad,
+      (y1 + appState.scrollY) * zoom - pad,
+      (x2 + appState.scrollX) * zoom + pad,
+      (y2 + appState.scrollY) * zoom + pad
+    ],
+    last,
+    appState,
+    scale
+  );
+  const width = Math.round(area.width * scale);
+  const height = Math.round(area.height * scale);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.width = `${area.width}px`;
+    canvas.style.height = `${area.height}px`;
+  }
+  if (area !== last) {
+    canvas.style.left = `${area.x}px`;
+    canvas.style.top = `${area.y}px`;
+  }
+  const context = canvas.getContext("2d");
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.setTransform(
+    zoom * scale,
+    0,
+    0,
+    zoom * scale,
+    ((element.x + appState.scrollX) * zoom - area.x) * scale,
+    ((element.y + appState.scrollY) * zoom - area.y) * scale
+  );
+  context.globalAlpha = getRenderOpacity(
+    element,
+    getContainingFrame(element, elementsMap),
+    renderConfig.elementsPendingErasure,
+    null
+  );
+  ShapeCache.generateElementShape(element, null);
+  drawElementOnCanvas(element, rc, context, renderConfig, appState);
+  context.globalAlpha = 1;
+  return area;
+};
+var shown = /* @__PURE__ */ new WeakMap();
+var watched = /* @__PURE__ */ new WeakSet();
+var forgetPage = (canvas) => {
+  shown.delete(canvas);
+};
+var elementsToAdd = (canvas, page, elements, elementsMap) => {
+  const before = shown.get(canvas);
+  shown.set(canvas, {
+    ...page,
+    elements: elements.map((el) => [el, el.versionNonce])
+  });
+  if (!watched.has(canvas)) {
+    watched.add(canvas);
+    for (const type of ["contextlost", "contextrestored"]) {
+      canvas.addEventListener(type, () => shown.delete(canvas));
+    }
+  }
+  if (!before || before.epoch !== page.epoch || before.scale !== page.scale || before.elements.length > elements.length || !before.elements.every(
+    ([el, nonce], i) => el === elements[i] && nonce === el.versionNonce
+  ) || !isShallowEqual(before.appState, page.appState) || !isShallowEqual(before.renderConfig, page.renderConfig)) {
+    return null;
+  }
+  const added = elements.slice(before.elements.length);
+  if (!added.length) {
+    return added;
+  }
+  const embeds = elements.filter((el) => isIframeLikeElement(el)).map((el) => getElementBounds(el, elementsMap));
+  const simple = added.every((el) => {
+    if (!isFreeDrawElement(el) || el.frameId || el.link) {
+      return false;
+    }
+    const [x1, y1, x2, y2] = getElementBounds(el, elementsMap);
+    const pad = el.strokeWidth * 6;
+    return !embeds.some(
+      ([ex1, ey1, ex2, ey2]) => x1 - pad < ex2 && x2 + pad > ex1 && y1 - pad < ey2 && y2 + pad > ey1
+    );
+  });
+  return simple ? added : null;
+};
+var emptied = /* @__PURE__ */ new WeakMap();
+var isEmptyList = (value) => value === null || Array.isArray(value) && !value.length;
+var sameList = (a, b) => a === b || isEmptyList(a) && isEmptyList(b);
+var sameGroups = (a, b) => a === b || !Object.keys(a).length && !Object.keys(b).length;
+var LISTS = {
+  snapLines: sameList,
+  suggestedBindings: sameList,
+  searchMatches: sameList,
+  selectedGroupIds: sameGroups
+};
+var isStillEmpty = (canvas, page, selected) => {
+  const before = emptied.get(canvas);
+  if (selected) {
+    emptied.delete(canvas);
+    return false;
+  }
+  emptied.set(canvas, page);
+  return !!before && before.epoch === page.epoch && before.scale === page.scale && isShallowEqual(
+    before.appState,
+    page.appState,
+    LISTS
+  );
+};
+var SLOW_FRAME = 25;
+var STEP = 12;
+var PenPath = class {
+  constructor(pointerId, start2) {
+    this.pointerId = pointerId;
+    __publicField(this, "events", []);
+    __publicField(this, "last");
+    /** The times between the frames, for canvasScale.ts. */
+    __publicField(this, "frames", []);
+    __publicField(this, "frame", 0);
+    __publicField(this, "raf", 0);
+    __publicField(this, "tick", (now) => {
+      if (this.frame) {
+        this.frames.push(now - this.frame);
+      }
+      this.frame = now;
+      this.raf = requestAnimationFrame(this.tick);
+    });
+    __publicField(this, "collect", (event) => {
+      if (event.pointerId === this.pointerId) {
+        const all = event.getCoalescedEvents?.() ?? [];
+        this.events.push(...all.length ? all : [event]);
+      }
+    });
+    this.last = start2;
+    window.addEventListener("pointermove", this.collect, true);
+    this.raf = requestAnimationFrame(this.tick);
+  }
+  /** From the last call up to `event`, which is the last one. */
+  take(event) {
+    const way = [];
+    if (event.timeStamp - this.last > SLOW_FRAME) {
+      for (const e of this.events) {
+        if (e.timeStamp - this.last >= STEP && event.timeStamp - e.timeStamp >= STEP / 2) {
+          way.push(e);
+          this.last = e.timeStamp;
+        }
+      }
+    }
+    this.events = this.events.filter((e) => e.timeStamp > event.timeStamp);
+    this.last = event.timeStamp;
+    return [...way, event];
+  }
+  stop() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener("pointermove", this.collect, true);
+    this.events = [];
+  }
+};
+
 // renderer/helpers.ts
 var fillCircle = (context, cx, cy, radius, stroke = true) => {
   context.beginPath();
@@ -18683,20 +18868,26 @@ var _renderStaticScene = ({
   rc,
   elementsMap,
   allElementsMap,
-  visibleElements,
+  visibleElements: allVisibleElements,
   scale,
   appState,
-  renderConfig
+  renderConfig,
+  page
 }) => {
   if (canvas === null) {
     return;
   }
   const { renderGrid = true, isExporting } = renderConfig;
+  const added = page ? elementsToAdd(canvas, page, allVisibleElements, elementsMap) : null;
+  if (added && !added.length) {
+    return;
+  }
+  const visibleElements = added ?? allVisibleElements;
   const [normalizedWidth, normalizedHeight] = getNormalizedCanvasDimensions(
     canvas,
     scale
   );
-  const context = bootstrapCanvas({
+  const context = added ? canvas.getContext("2d") : bootstrapCanvas({
     canvas,
     scale,
     normalizedWidth,
@@ -18705,8 +18896,11 @@ var _renderStaticScene = ({
     isExporting,
     viewBackgroundColor: appState.viewBackgroundColor
   });
+  if (added) {
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+  }
   context.scale(appState.zoom.value, appState.zoom.value);
-  if (renderGrid) {
+  if (renderGrid && !added) {
     strokeGridByType(appState.gridType ?? "square", {
       context,
       gridSize: appState.gridSize,
@@ -22383,7 +22577,7 @@ var filterElementsEligibleAsFrameChildren = (elements, frame) => {
   }
   return eligibleElements;
 };
-var addElementsToFrame = (allElements, elementsToAdd, frame, appState) => {
+var addElementsToFrame = (allElements, elementsToAdd2, frame, appState) => {
   const elementsMap = arrayToMap(allElements);
   const currTargetFrameChildrenMap = /* @__PURE__ */ new Map();
   for (const element of allElements.values()) {
@@ -22391,17 +22585,17 @@ var addElementsToFrame = (allElements, elementsToAdd, frame, appState) => {
       currTargetFrameChildrenMap.set(element.id, true);
     }
   }
-  const suppliedElementsToAddSet = new Set(elementsToAdd.map((el) => el.id));
+  const suppliedElementsToAddSet = new Set(elementsToAdd2.map((el) => el.id));
   const finalElementsToAdd = [];
   const otherFrames = /* @__PURE__ */ new Set();
-  for (const element of elementsToAdd) {
+  for (const element of elementsToAdd2) {
     if (isFrameLikeElement(element) && element.id !== frame.id) {
       otherFrames.add(element.id);
     }
   }
   for (const element of omitGroupsContainingFrameLikes(
     allElements,
-    elementsToAdd
+    elementsToAdd2
   )) {
     if (isFrameLikeElement(element) || element.frameId && otherFrames.has(element.frameId)) {
       continue;
@@ -22838,6 +23032,8 @@ var _Scene = class _Scene {
      * cache-invalidation nonce at the moment.
      */
     __publicField(this, "sceneNonce");
+    __publicField(this, "inkEpoch", 0);
+    __publicField(this, "isInk", false);
     __publicField(this, "insertElement", (element) => {
       const index = element.frameId ? this.getElementIndex(element.frameId) : this.elements.length;
       this.insertElementAtIndex(element, index);
@@ -22987,8 +23183,24 @@ var _Scene = class _Scene {
     this.nonDeletedFramesLikes = getNonDeletedElements3(this.frames).elements;
     this.triggerUpdate();
   }
+  /** MathbookLM: changes with every update, except for a stroke that was started or finished. */
+  getInkEpoch() {
+    return this.inkEpoch;
+  }
+  /** `fn` does nothing to the scene but start or finish a stroke on top. */
+  ink(fn) {
+    this.isInk = true;
+    try {
+      fn();
+    } finally {
+      this.isInk = false;
+    }
+  }
   triggerUpdate() {
     this.sceneNonce = randomInteger();
+    if (!this.isInk) {
+      this.inkEpoch++;
+    }
     for (const callback of Array.from(this.callbacks)) {
       callback();
     }
@@ -24923,7 +25135,7 @@ var parseFileContents = async (blob) => {
   let contents;
   if (blob.type === MIME_TYPES.png) {
     try {
-      return await (await import("./data/image-MZLH6AT6.js")).decodePngMetadata(blob);
+      return await (await import("./data/image-7YOJJP2Y.js")).decodePngMetadata(blob);
     } catch (error) {
       if (error.message === "INVALID") {
         throw new ImageSceneDataError(
@@ -25533,6 +25745,7 @@ export {
   isFrameElement,
   isMagicFrameElement,
   isFrameLikeElement,
+  isFreeDrawElement,
   isLinearElement,
   isArrowElement,
   isElbowArrow,
@@ -25846,6 +26059,10 @@ export {
   getLinkHandleFromCoords,
   isPointHittingLinkIcon,
   isPointHittingLink,
+  renderInk,
+  forgetPage,
+  isStillEmpty,
+  PenPath,
   fillCircle,
   getNormalizedCanvasDimensions,
   bootstrapCanvas,
@@ -25994,4 +26211,4 @@ export {
   getNormalizedGridColor,
   getNormalizedGridOpacity
 };
-//# sourceMappingURL=chunk-XNACCGH3.js.map
+//# sourceMappingURL=chunk-ZVIYNKFL.js.map

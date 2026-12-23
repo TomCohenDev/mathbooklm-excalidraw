@@ -11,6 +11,7 @@ type InteractiveCanvasProps = {
     selectedElements: readonly NonDeletedExcalidrawElement[];
     allElementsMap: NonDeletedSceneElementsMap;
     sceneNonce: number | undefined;
+    inkEpoch: number;
     selectionNonce: number | undefined;
     scale: number;
     appState: InteractiveCanvasAppState;

@@ -435,6 +435,9 @@ import { getShortcutFromShortcutName } from "../actions/shortcuts";
 import { actionTextAutoResize } from "../actions/actionTextAutoResize";
 import { getVisibleSceneBounds } from "../element/bounds";
 import { isMaybeMermaidDefinition } from "../mermaid";
+import InkCanvas from "./canvases/InkCanvas";
+import { PenPath } from "../renderer/inkLayer";
+import { getCanvasScale, noteStroke } from "../renderer/canvasScale";
 import NewElementCanvas from "./canvases/NewElementCanvas";
 import {
   FlowChartCreator,
@@ -1370,8 +1373,8 @@ class App extends React.Component<AppProps, AppState> {
       if (
         !isElementInViewport(
           f,
-          this.canvas.width / window.devicePixelRatio,
-          this.canvas.height / window.devicePixelRatio,
+          this.canvas.width / getCanvasScale(),
+          this.canvas.height / getCanvasScale(),
           {
             offsetLeft: this.state.offsetLeft,
             offsetTop: this.state.offsetTop,
@@ -1739,10 +1742,11 @@ class App extends React.Component<AppProps, AppState> {
                           allElementsMap={allElementsMap}
                           visibleElements={visibleElements}
                           sceneNonce={sceneNonce}
+                          inkEpoch={this.scene.getInkEpoch()}
                           selectionNonce={
                             this.state.selectionElement?.versionNonce
                           }
-                          scale={window.devicePixelRatio}
+                          scale={getCanvasScale()}
                           appState={this.state}
                           renderConfig={{
                             imageCache: this.imageCache,
@@ -1756,27 +1760,43 @@ class App extends React.Component<AppProps, AppState> {
                               this.flowChartCreator.pendingNodes,
                           }}
                         />
-                        {this.state.newElement && (
-                          <NewElementCanvas
-                            appState={this.state}
-                            scale={window.devicePixelRatio}
-                            rc={this.rc}
-                            elementsMap={elementsMap}
-                            allElementsMap={allElementsMap}
-                            renderConfig={{
-                              imageCache: this.imageCache,
-                              isExporting: false,
-                              renderGrid: false,
-                              canvasBackgroundColor:
-                                this.state.viewBackgroundColor,
-                              embedsValidationStatus:
-                                this.embedsValidationStatus,
-                              elementsPendingErasure:
-                                this.elementsPendingErasure,
-                              pendingFlowchartNodes: null,
-                            }}
-                          />
-                        )}
+                        <InkCanvas
+                          appState={this.state}
+                          scale={getCanvasScale()}
+                          elementsMap={elementsMap}
+                          renderConfig={{
+                            imageCache: this.imageCache,
+                            isExporting: false,
+                            renderGrid: false,
+                            canvasBackgroundColor:
+                              this.state.viewBackgroundColor,
+                            embedsValidationStatus: this.embedsValidationStatus,
+                            elementsPendingErasure: this.elementsPendingErasure,
+                            pendingFlowchartNodes: null,
+                          }}
+                        />
+                        {this.state.newElement &&
+                          this.state.newElement.type !== "freedraw" && (
+                            <NewElementCanvas
+                              appState={this.state}
+                              scale={getCanvasScale()}
+                              rc={this.rc}
+                              elementsMap={elementsMap}
+                              allElementsMap={allElementsMap}
+                              renderConfig={{
+                                imageCache: this.imageCache,
+                                isExporting: false,
+                                renderGrid: false,
+                                canvasBackgroundColor:
+                                  this.state.viewBackgroundColor,
+                                embedsValidationStatus:
+                                  this.embedsValidationStatus,
+                                elementsPendingErasure:
+                                  this.elementsPendingErasure,
+                                pendingFlowchartNodes: null,
+                              }}
+                            />
+                          )}
                         <InteractiveCanvas
                           containerRef={this.excalidrawContainerRef}
                           canvas={this.interactiveCanvas}
@@ -1785,10 +1805,11 @@ class App extends React.Component<AppProps, AppState> {
                           allElementsMap={allElementsMap}
                           selectedElements={selectedElements}
                           sceneNonce={sceneNonce}
+                          inkEpoch={this.scene.getInkEpoch()}
                           selectionNonce={
                             this.state.selectionElement?.versionNonce
                           }
-                          scale={window.devicePixelRatio}
+                          scale={getCanvasScale()}
                           appState={this.state}
                           device={this.device}
                           renderInteractiveSceneCallback={
@@ -2525,6 +2546,7 @@ class App extends React.Component<AppProps, AppState> {
 
   public componentWillUnmount() {
     (window as any).launchQueue?.setConsumer(() => {});
+    this.penPath?.stop();
     this.renderer.destroy();
     this.scene.destroy();
     this.scene = new Scene();
@@ -3851,8 +3873,8 @@ class App extends React.Component<AppProps, AppState> {
   );
 
   /** Replace existing file payloads (e.g. theme-dependent PNG reprocessing). */
-  public updateFiles: ExcalidrawImperativeAPI["updateFiles"] = withBatchedUpdates(
-    (files) => {
+  public updateFiles: ExcalidrawImperativeAPI["updateFiles"] =
+    withBatchedUpdates((files) => {
       const updatedFiles: BinaryFiles = {};
 
       for (const fileData of files) {
@@ -3876,8 +3898,7 @@ class App extends React.Component<AppProps, AppState> {
       this.clearImageShapeCache(updatedFiles);
       this.scene.triggerUpdate();
       void this.addNewImagesToImageCache();
-    },
-  );
+    });
 
   private addMissingFiles = (
     files: BinaryFiles | BinaryFileData[],
@@ -4163,8 +4184,8 @@ class App extends React.Component<AppProps, AppState> {
             this.flowChartCreator.pendingNodes?.length &&
             !isElementCompletelyInViewport(
               this.flowChartCreator.pendingNodes,
-              this.canvas.width / window.devicePixelRatio,
-              this.canvas.height / window.devicePixelRatio,
+              this.canvas.width / getCanvasScale(),
+              this.canvas.height / getCanvasScale(),
               {
                 offsetLeft: this.state.offsetLeft,
                 offsetTop: this.state.offsetTop,
@@ -4220,8 +4241,8 @@ class App extends React.Component<AppProps, AppState> {
                 nextNode &&
                 !isElementCompletelyInViewport(
                   [nextNode],
-                  this.canvas.width / window.devicePixelRatio,
-                  this.canvas.height / window.devicePixelRatio,
+                  this.canvas.width / getCanvasScale(),
+                  this.canvas.height / getCanvasScale(),
                   {
                     offsetLeft: this.state.offsetLeft,
                     offsetTop: this.state.offsetTop,
@@ -4670,8 +4691,8 @@ class App extends React.Component<AppProps, AppState> {
           if (
             !isElementCompletelyInViewport(
               [firstNode],
-              this.canvas.width / window.devicePixelRatio,
-              this.canvas.height / window.devicePixelRatio,
+              this.canvas.width / getCanvasScale(),
+              this.canvas.height / getCanvasScale(),
               {
                 offsetLeft: this.state.offsetLeft,
                 offsetTop: this.state.offsetTop,
@@ -4745,9 +4766,7 @@ class App extends React.Component<AppProps, AppState> {
       pointerDownState.drag.hasOccurred &&
       !pointerDownState.boxSelection.hasOccurred &&
       pointerDownState.hit.element &&
-      this.state.previousSelectedElementIds?.[
-        pointerDownState.hit.element.id
-      ]
+      this.state.previousSelectedElementIds?.[pointerDownState.hit.element.id]
     ) {
       return;
     }
@@ -4760,10 +4779,7 @@ class App extends React.Component<AppProps, AppState> {
 
   toggleShapeActionsPanel = () => {
     if (
-      !showSelectedShapeActions(
-        this.state,
-        this.scene.getNonDeletedElements(),
-      )
+      !showSelectedShapeActions(this.state, this.scene.getNonDeletedElements())
     ) {
       return;
     }
@@ -6513,6 +6529,8 @@ class App extends React.Component<AppProps, AppState> {
       this.state.newElement.type === "freedraw"
     ) {
       const element = this.state.newElement as ExcalidrawFreeDrawElement;
+      this.penPath?.stop();
+      this.penPath = null;
       this.updateScene({
         ...(element.points.length < 10
           ? {
@@ -7567,6 +7585,8 @@ class App extends React.Component<AppProps, AppState> {
     }
   };
 
+  private penPath: PenPath | null = null;
+
   private handleFreeDrawElementOnPointerDown = (
     event: React.PointerEvent<HTMLElement>,
     elementType: ExcalidrawFreeDrawElement["type"],
@@ -7605,7 +7625,9 @@ class App extends React.Component<AppProps, AppState> {
       pressures: simulatePressure ? [] : [event.pressure],
     });
 
-    this.scene.insertElement(element);
+    this.scene.ink(() => this.scene.insertElement(element));
+    this.penPath?.stop();
+    this.penPath = new PenPath(event.pointerId, event.timeStamp);
 
     this.setState((prevState) => {
       const nextSelectedElementIds = {
@@ -8739,27 +8761,25 @@ class App extends React.Component<AppProps, AppState> {
         }
 
         if (newElement.type === "freedraw") {
-          const points = newElement.points;
-          const dx = pointerCoords.x - newElement.x;
-          const dy = pointerCoords.y - newElement.y;
+          const points = [...newElement.points];
+          const pressures = [...newElement.pressures];
 
-          const lastPoint = points.length > 0 && points[points.length - 1];
-          const discardPoint =
-            lastPoint && lastPoint[0] === dx && lastPoint[1] === dy;
+          for (const at of this.penPath?.take(event) ?? [event]) {
+            const coords = viewportCoordsToSceneCoords(at, this.state);
+            const dx = coords.x - newElement.x;
+            const dy = coords.y - newElement.y;
+            const lastPoint = points[points.length - 1];
+            if (lastPoint && lastPoint[0] === dx && lastPoint[1] === dy) {
+              continue;
+            }
+            points.push(pointFrom<LocalPoint>(dx, dy));
+            if (!newElement.simulatePressure) {
+              pressures.push(at.pressure);
+            }
+          }
 
-          if (!discardPoint) {
-            const pressures = newElement.simulatePressure
-              ? newElement.pressures
-              : [...newElement.pressures, event.pressure];
-
-            mutateElement(
-              newElement,
-              {
-                points: [...points, pointFrom<LocalPoint>(dx, dy)],
-                pressures,
-              },
-              false,
-            );
+          if (points.length > newElement.points.length) {
+            mutateElement(newElement, { points, pressures }, false);
 
             this.setState({
               newElement,
@@ -9139,13 +9159,22 @@ class App extends React.Component<AppProps, AppState> {
           ? []
           : [...newElement.pressures, childEvent.pressure];
 
-        mutateElement(newElement, {
-          points: [...points, pointFrom<LocalPoint>(dx, dy)],
-          pressures,
-          lastCommittedPoint: pointFrom<LocalPoint>(dx, dy),
-        });
+        if (this.penPath) {
+          this.penPath.stop();
+          if (noteStroke(this.penPath.frames)) {
+            this.triggerRender();
+          }
+          this.penPath = null;
+        }
+        this.scene.ink(() => {
+          mutateElement(newElement, {
+            points: [...points, pointFrom<LocalPoint>(dx, dy)],
+            pressures,
+            lastCommittedPoint: pointFrom<LocalPoint>(dx, dy),
+          });
 
-        this.actionManager.executeAction(actionFinalize);
+          this.actionManager.executeAction(actionFinalize);
+        });
 
         return;
       }
@@ -10770,9 +10799,7 @@ class App extends React.Component<AppProps, AppState> {
       );
 
     const type =
-      selectedElements.length > 0 ||
-      element ||
-      isHittingCommonBoundBox
+      selectedElements.length > 0 || element || isHittingCommonBoundBox
         ? "element"
         : "canvas";
 

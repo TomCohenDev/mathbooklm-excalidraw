@@ -1,3 +1,4 @@
+import { isStillEmpty } from "./inkLayer";
 import {
   getElementAbsoluteCoords,
   getTransformHandlesFromCoords,
@@ -768,9 +769,17 @@ const _renderInteractiveScene = ({
   appState,
   renderConfig,
   device,
+  page,
 }: InteractiveSceneRenderConfig) => {
   if (canvas === null) {
     return { atLeastOneVisibleElement: false, elementsMap };
+  }
+
+  if (page && isStillEmpty(canvas, page, selectedElements.length)) {
+    return {
+      atLeastOneVisibleElement: visibleElements.length > 0,
+      elementsMap,
+    };
   }
 
   const [normalizedWidth, normalizedHeight] = getNormalizedCanvasDimensions(

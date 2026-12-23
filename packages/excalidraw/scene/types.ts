@@ -1,3 +1,4 @@
+import type { PageState } from "../renderer/inkLayer";
 import type { RoughCanvas } from "roughjs/bin/canvas";
 import type { Drawable } from "roughjs/bin/core";
 import type {
@@ -76,6 +77,8 @@ export type RenderInteractiveSceneCallback = {
 };
 
 export type StaticSceneRenderConfig = {
+  /** MathbookLM: lets a finished stroke be added to what the canvas shows */
+  page?: PageState;
   canvas: HTMLCanvasElement;
   rc: RoughCanvas;
   elementsMap: RenderableElementsMap;
@@ -96,6 +99,7 @@ export type InteractiveSceneRenderConfig = {
   appState: InteractiveCanvasAppState;
   renderConfig: InteractiveCanvasRenderConfig;
   device: Device;
+  page?: PageState;
   callback: (data: RenderInteractiveSceneCallback) => void;
 };
 

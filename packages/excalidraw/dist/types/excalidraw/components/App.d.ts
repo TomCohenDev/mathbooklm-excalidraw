@@ -473,6 +473,7 @@ declare class App extends React.Component<AppProps, AppState> {
     private isASelectedElement;
     private isHittingCommonBoundingBoxOfSelectedElements;
     private handleTextOnPointerDown;
+    private penPath;
     private handleFreeDrawElementOnPointerDown;
     insertIframeElement: ({ sceneX, sceneY, width, height, }: {
         sceneX: number;

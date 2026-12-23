@@ -315,8 +315,29 @@ class Scene {
     this.triggerUpdate();
   }
 
+  private inkEpoch = 0;
+  private isInk = false;
+
+  /** MathbookLM: changes with every update, except for a stroke that was started or finished. */
+  getInkEpoch() {
+    return this.inkEpoch;
+  }
+
+  /** `fn` does nothing to the scene but start or finish a stroke on top. */
+  ink(fn: () => void) {
+    this.isInk = true;
+    try {
+      fn();
+    } finally {
+      this.isInk = false;
+    }
+  }
+
   triggerUpdate() {
     this.sceneNonce = randomInteger();
+    if (!this.isInk) {
+      this.inkEpoch++;
+    }
 
     for (const callback of Array.from(this.callbacks)) {
       callback();
