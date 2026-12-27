@@ -23544,6 +23544,7 @@ var getOmitSidesForDevice = (device) => {
   }
   return {};
 };
+var isRotationHandleOnOwnTop = (angle) => Math.cos(angle) < -1e-6;
 var getTransformHandlesFromCoords = ([x1, y1, x2, y2, cx, cy], angle, zoom, pointerType, omitSides = {}, margin = 4, spacing = DEFAULT_TRANSFORM_HANDLE_SPACING) => {
   const size = transformHandleSizes[pointerType];
   const handleWidth = size / zoom.value;
@@ -23593,7 +23594,7 @@ var getTransformHandlesFromCoords = ([x1, y1, x2, y2, cx, cy], angle, zoom, poin
     ),
     rotation: omitSides.rotation ? void 0 : generateTransformHandle(
       x1 + width / 2 - handleWidth / 2,
-      y1 - dashedLineMargin - handleMarginY + centeringOffset - ROTATION_RESIZE_HANDLE_GAP / zoom.value,
+      isRotationHandleOnOwnTop(angle) ? y1 - dashedLineMargin - handleMarginY + centeringOffset - ROTATION_RESIZE_HANDLE_GAP / zoom.value : y2 + dashedLineMargin - centeringOffset + ROTATION_RESIZE_HANDLE_GAP / zoom.value,
       handleWidth,
       handleHeight,
       cx,
@@ -23885,7 +23886,8 @@ var transformElements = (originalElements, transformHandleType, selectedElements
           scene,
           pointerX,
           pointerY,
-          shouldRotateWithDiscreteAngle2
+          shouldRotateWithDiscreteAngle2,
+          originalElements.get(element.id)?.angle ?? element.angle
         );
         updateBoundElements(element, elementsMap);
       }
@@ -23983,7 +23985,7 @@ var transformElements = (originalElements, transformHandleType, selectedElements
   }
   return false;
 };
-var rotateSingleElement = (element, elementsMap, scene, pointerX, pointerY, shouldRotateWithDiscreteAngle2) => {
+var rotateSingleElement = (element, elementsMap, scene, pointerX, pointerY, shouldRotateWithDiscreteAngle2, originalAngle) => {
   const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
   const cx = (x1 + x2) / 2;
   const cy = (y1 + y2) / 2;
@@ -23991,7 +23993,7 @@ var rotateSingleElement = (element, elementsMap, scene, pointerX, pointerY, shou
   if (isFrameLikeElement(element)) {
     angle = 0;
   } else {
-    angle = 5 * Math.PI / 2 + Math.atan2(pointerY - cy, pointerX - cx);
+    angle = (isRotationHandleOnOwnTop(originalAngle) ? 5 * Math.PI / 2 : 3 * Math.PI / 2) + Math.atan2(pointerY - cy, pointerX - cx);
     if (shouldRotateWithDiscreteAngle2) {
       angle = angle + SHIFT_LOCKING_ANGLE / 2;
       angle = angle - angle % SHIFT_LOCKING_ANGLE;
@@ -24222,7 +24224,7 @@ var resizeSingleTextElement = (originalElements, element, elementsMap, transform
   }
 };
 var rotateMultipleElements = (originalElements, elements, elementsMap, scene, pointerX, pointerY, shouldRotateWithDiscreteAngle2, centerX, centerY) => {
-  let centerAngle = 5 * Math.PI / 2 + Math.atan2(pointerY - centerY, pointerX - centerX);
+  let centerAngle = 3 * Math.PI / 2 + Math.atan2(pointerY - centerY, pointerX - centerX);
   if (shouldRotateWithDiscreteAngle2) {
     centerAngle += SHIFT_LOCKING_ANGLE / 2;
     centerAngle -= centerAngle % SHIFT_LOCKING_ANGLE;
@@ -25135,7 +25137,7 @@ var parseFileContents = async (blob) => {
   let contents;
   if (blob.type === MIME_TYPES.png) {
     try {
-      return await (await import("./data/image-7YOJJP2Y.js")).decodePngMetadata(blob);
+      return await (await import("./data/image-XKJBNOVA.js")).decodePngMetadata(blob);
     } catch (error) {
       if (error.message === "INVALID") {
         throw new ImageSceneDataError(
@@ -26211,4 +26213,4 @@ export {
   getNormalizedGridColor,
   getNormalizedGridOpacity
 };
-//# sourceMappingURL=chunk-ZVIYNKFL.js.map
+//# sourceMappingURL=chunk-LYXP7FA3.js.map

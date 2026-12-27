@@ -123,6 +123,14 @@ export const getOmitSidesForDevice = (device: Device) => {
   return {};
 };
 
+/**
+ * The rotation handle is always under the element as it is seen on the screen
+ * (the host app floats its selection bar above it). For an element turned
+ * upside down that is the element's own top edge.
+ */
+export const isRotationHandleOnOwnTop = (angle: number) =>
+  Math.cos(angle) < -1e-6;
+
 export const getTransformHandlesFromCoords = (
   [x1, y1, x2, y2, cx, cy]: [number, number, number, number, number, number],
   angle: Radians,
@@ -193,11 +201,16 @@ export const getTransformHandlesFromCoords = (
       ? undefined
       : generateTransformHandle(
           x1 + width / 2 - handleWidth / 2,
-          y1 -
-            dashedLineMargin -
-            handleMarginY +
-            centeringOffset -
-            ROTATION_RESIZE_HANDLE_GAP / zoom.value,
+          isRotationHandleOnOwnTop(angle)
+            ? y1 -
+                dashedLineMargin -
+                handleMarginY +
+                centeringOffset -
+                ROTATION_RESIZE_HANDLE_GAP / zoom.value
+            : y2 +
+                dashedLineMargin -
+                centeringOffset +
+                ROTATION_RESIZE_HANDLE_GAP / zoom.value,
           handleWidth,
           handleHeight,
           cx,

@@ -38,6 +38,7 @@ import type {
   MaybeTransformHandleType,
   TransformHandleDirection,
 } from "./transformHandles";
+import { isRotationHandleOnOwnTop } from "./transformHandles";
 import type { PointerDownState } from "../types";
 import type Scene from "../scene/Scene";
 import {
@@ -93,6 +94,7 @@ export const transformElements = (
           pointerX,
           pointerY,
           shouldRotateWithDiscreteAngle,
+          originalElements.get(element.id)?.angle ?? element.angle,
         );
         updateBoundElements(element, elementsMap);
       }
@@ -204,6 +206,8 @@ const rotateSingleElement = (
   pointerX: number,
   pointerY: number,
   shouldRotateWithDiscreteAngle: boolean,
+  /** the angle when the drag started: tells which edge the handle was on */
+  originalAngle: number,
 ) => {
   const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
   const cx = (x1 + x2) / 2;
@@ -212,7 +216,9 @@ const rotateSingleElement = (
   if (isFrameLikeElement(element)) {
     angle = 0 as Radians;
   } else {
-    angle = ((5 * Math.PI) / 2 +
+    angle = ((isRotationHandleOnOwnTop(originalAngle)
+      ? (5 * Math.PI) / 2
+      : (3 * Math.PI) / 2) +
       Math.atan2(pointerY - cy, pointerX - cx)) as Radians;
     if (shouldRotateWithDiscreteAngle) {
       angle = (angle + SHIFT_LOCKING_ANGLE / 2) as Radians;
@@ -512,8 +518,9 @@ const rotateMultipleElements = (
   centerX: number,
   centerY: number,
 ) => {
+  // the handle of several elements is under them
   let centerAngle =
-    (5 * Math.PI) / 2 + Math.atan2(pointerY - centerY, pointerX - centerX);
+    (3 * Math.PI) / 2 + Math.atan2(pointerY - centerY, pointerX - centerX);
   if (shouldRotateWithDiscreteAngle) {
     centerAngle += SHIFT_LOCKING_ANGLE / 2;
     centerAngle -= centerAngle % SHIFT_LOCKING_ANGLE;
