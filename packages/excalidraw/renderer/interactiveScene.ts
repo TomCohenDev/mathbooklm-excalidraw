@@ -1053,6 +1053,9 @@ const _renderInteractiveScene = ({
       if (
         !appState.viewModeEnabled &&
         showBoundingBox &&
+        // same as for several elements: the handle changes edge when the
+        // element is turned over, it must not jump away from the pointer
+        !appState.isRotating &&
         // do not show transform handles when text is being edited
         !isTextElement(appState.editingTextElement) &&
         // do not show transform handles when image is being cropped

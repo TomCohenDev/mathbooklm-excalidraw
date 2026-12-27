@@ -30,6 +30,12 @@ export declare const OMIT_SIDES_FOR_FRAME: {
 };
 export declare const canResizeFromSides: (device: Device) => boolean;
 export declare const getOmitSidesForDevice: (device: Device) => {};
+/**
+ * The rotation handle is always under the element as it is seen on the screen
+ * (the host app floats its selection bar above it). For an element turned
+ * upside down that is the element's own top edge.
+ */
+export declare const isRotationHandleOnOwnTop: (angle: number) => boolean;
 export declare const getTransformHandlesFromCoords: ([x1, y1, x2, y2, cx, cy]: [number, number, number, number, number, number], angle: Radians, zoom: Zoom, pointerType: PointerType, omitSides?: {
     s?: boolean | undefined;
     e?: boolean | undefined;

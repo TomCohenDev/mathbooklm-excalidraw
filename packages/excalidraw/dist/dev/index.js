@@ -620,7 +620,7 @@ import {
   wrapText,
   youtubeIcon,
   zoomAreaIcon
-} from "./chunk-ZVIYNKFL.js";
+} from "./chunk-LYXP7FA3.js";
 import {
   define_import_meta_env_default
 } from "./chunk-AWQI2HM3.js";
@@ -6133,7 +6133,7 @@ var exportCanvas = async (type, elements, appState, files, {
     let blob = canvasToBlob(tempCanvas);
     if (appState.exportEmbedScene) {
       blob = blob.then(
-        (blob2) => import("./data/image-7YOJJP2Y.js").then(
+        (blob2) => import("./data/image-XKJBNOVA.js").then(
           ({ encodePngMetadata }) => encodePngMetadata({
             blob: blob2,
             metadata: serializeAsJSON(elements, appState, files, "local")
@@ -22707,7 +22707,9 @@ var _renderInteractiveScene = ({
         // when we render we don't know which pointer type so use mouse,
         getOmitSidesForDevice(device)
       );
-      if (!appState.viewModeEnabled && showBoundingBox && // do not show transform handles when text is being edited
+      if (!appState.viewModeEnabled && showBoundingBox && // same as for several elements: the handle changes edge when the
+      // element is turned over, it must not jump away from the pointer
+      !appState.isRotating && // do not show transform handles when text is being edited
       !isTextElement(appState.editingTextElement) && // do not show transform handles when image is being cropped
       !appState.croppingElementId) {
         renderTransformHandles(
